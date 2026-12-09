@@ -17,6 +17,7 @@
   function hashSeed(text) { let h = 2166136261; for (const c of text) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { let n = seed || Date.now(); return () => { n |= 0; n = n + 0x6D2B79F5 | 0; let t = Math.imul(n ^ n >>> 15, 1 | n); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function shuffled(items, random = Math.random) { const copy = [...items]; for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; } return copy; }
+  function prepareAnswers(question, random) { return { ...question, answers: shuffled(question.answers.map((text, original) => ({ text, original })), random) }; }
   function escapeHtml(value) { const div = document.createElement("div"); div.textContent = value; return div.innerHTML; }
 
   function init() {
@@ -61,11 +62,14 @@
   }
 
   function chosen(selector) { return $$(selector).filter(i => i.checked).map(i => i.value); }
+  function needsReview(progress) {
+    return Boolean(progress && (progress.wrong > 0 || progress.confidenceTotal / Math.max(progress.attempts, 1) < 2.4));
+  }
   function eligibleQuestions(mode) {
     const topics = chosen("#topic-filters input");
     const levels = chosen("#difficulty-filters input");
     let questions = BANK.filter(q => topics.includes(q.topic) && levels.includes(q.difficulty));
-    if (mode === "review") questions = questions.filter(q => { const p = state.progress.questions[q.id]; return p && (p.wrong > 0 || p.confidenceTotal / Math.max(p.attempts, 1) < 2.4); });
+    if (mode === "review") questions = questions.filter(q => needsReview(state.progress.questions[q.id]));
     return questions;
   }
   function updateAvailability() {
@@ -82,7 +86,7 @@
     const seedText = $("#seed").value.trim() || `${Date.now()}`;
     const random = rng(hashSeed(seedText));
     const requested = $("#question-count").value === "all" ? pool.length : Number($("#question-count").value);
-    const questions = shuffled(pool, random).slice(0, Math.min(requested, pool.length)).map(question => ({ ...question, answers: shuffled(question.answers.map((text, original) => ({ text, original })), random) }));
+    const questions = shuffled(pool, random).slice(0, Math.min(requested, pool.length)).map(question => prepareAnswers(question, random));
     state.session = { mode, seed: seedText, questions, index: 0, responses: [], selected: null, confidence: 0, started: Date.now(), seconds: mode === "exam" ? Number($("#exam-minutes").value) * 60 : null };
     showView("quiz"); renderQuestion(); if (mode === "exam") startTimer();
   }
@@ -156,13 +160,23 @@
     $("#review-mistakes-button").hidden = !session.responses.some(r => !r.correct); showView("results");
   }
 
-  function startMistakeReview() { const missed = new Set(state.session.responses.filter(r => !r.correct).map(r => r.id)); const questions = BANK.filter(q => missed.has(q.id)).map(q => ({ ...q, answers: q.answers.map((text, original) => ({ text, original })) })); state.session = { mode:"practice", seed:"mistakes", questions, index:0, responses:[], selected:null, confidence:0, started:Date.now(), seconds:null }; showView("quiz"); renderQuestion(); }
+  function startMistakeReview() {
+    const previous = state.session;
+    const missed = new Set(previous.responses.filter(response => !response.correct).map(response => response.id));
+    const seed = `${previous.seed}:mistakes`;
+    const random = rng(hashSeed(seed));
+    const questions = BANK.filter(question => missed.has(question.id)).map(question => prepareAnswers(question, random));
+    state.session = { mode:"practice", seed, questions, index:0, responses:[], selected:null, confidence:0, started:Date.now(), seconds:null };
+    showView("quiz");
+    renderQuestion();
+  }
 
   function renderDashboard() {
     const entries = Object.entries(state.progress.questions), attempts = entries.reduce((n,[,p]) => n+p.attempts,0), correct = entries.reduce((n,[,p]) => n+p.correct,0), accuracy = attempts ? Math.round(correct/attempts*100) : 0;
-    $("#dashboard-stats").innerHTML = [{v:state.progress.sessions.length,l:"Sessions"},{v:attempts,l:"Answers"},{v:`${accuracy}%`,l:"Accuracy"},{v:entries.filter(([,p])=>p.wrong>0).length,l:"Review queue"}].map(x=>`<div class="stat-card"><strong>${x.v}</strong><span>${x.l}</span></div>`).join("");
+    const reviewIds = new Set(BANK.filter(q => needsReview(state.progress.questions[q.id])).map(q => q.id));
+    $("#dashboard-stats").innerHTML = [{v:state.progress.sessions.length,l:"Sessions"},{v:attempts,l:"Answers"},{v:`${accuracy}%`,l:"Accuracy"},{v:reviewIds.size,l:"Review queue"}].map(x=>`<div class="stat-card"><strong>${x.v}</strong><span>${x.l}</span></div>`).join("");
     $("#mastery-list").innerHTML = Object.entries(topicLabels).map(([key,label]) => { const ids = new Set(BANK.filter(q=>q.topic===key).map(q=>q.id)); const ps=entries.filter(([id])=>ids.has(id)).map(([,p])=>p); const a=ps.reduce((n,p)=>n+p.attempts,0), c=ps.reduce((n,p)=>n+p.correct,0), pct=a?Math.round(c/a*100):0; return `<div class="mastery-row"><strong>${label}</strong><div class="mastery-bar"><span style="width:${pct}%"></span></div><span>${pct}%</span></div>`; }).join("");
-    const queue = entries.filter(([,p])=>p.wrong>0 || p.confidenceTotal/Math.max(p.attempts,1)<2.4).sort((a,b)=>b[1].wrong-a[1].wrong).slice(0,8);
+    const queue = entries.filter(([id]) => reviewIds.has(id)).sort((a,b)=>b[1].wrong-a[1].wrong).slice(0,8);
     $("#study-queue").innerHTML = queue.length ? queue.map(([id,p])=>{const q=BANK.find(x=>x.id===id);return `<div class="result-item"><span class="result-icon wrong">↻</span><div><strong>${escapeHtml(q.question)}</strong><p>${p.wrong} missed · ${p.attempts} attempt${p.attempts===1?"":"s"}</p></div></div>`;}).join("") : `<p class="queue-empty">Complete a session and difficult questions will appear here.</p>`;
   }
 
