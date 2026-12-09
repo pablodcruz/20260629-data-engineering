@@ -17,6 +17,7 @@
   function hashSeed(text) { let h = 2166136261; for (const c of text) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed) { let n = seed || Date.now(); return () => { n |= 0; n = n + 0x6D2B79F5 | 0; let t = Math.imul(n ^ n >>> 15, 1 | n); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function shuffled(items, random = Math.random) { const copy = [...items]; for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; } return copy; }
+  function prepareAnswers(question, random) { return { ...question, answers: shuffled(question.answers.map((text, original) => ({ text, original })), random) }; }
   function escapeHtml(value) { const div = document.createElement("div"); div.textContent = value; return div.innerHTML; }
 
   function init() {
@@ -85,7 +86,7 @@
     const seedText = $("#seed").value.trim() || `${Date.now()}`;
     const random = rng(hashSeed(seedText));
     const requested = $("#question-count").value === "all" ? pool.length : Number($("#question-count").value);
-    const questions = shuffled(pool, random).slice(0, Math.min(requested, pool.length)).map(question => ({ ...question, answers: shuffled(question.answers.map((text, original) => ({ text, original })), random) }));
+    const questions = shuffled(pool, random).slice(0, Math.min(requested, pool.length)).map(question => prepareAnswers(question, random));
     state.session = { mode, seed: seedText, questions, index: 0, responses: [], selected: null, confidence: 0, started: Date.now(), seconds: mode === "exam" ? Number($("#exam-minutes").value) * 60 : null };
     showView("quiz"); renderQuestion(); if (mode === "exam") startTimer();
   }
@@ -159,7 +160,16 @@
     $("#review-mistakes-button").hidden = !session.responses.some(r => !r.correct); showView("results");
   }
 
-  function startMistakeReview() { const missed = new Set(state.session.responses.filter(r => !r.correct).map(r => r.id)); const questions = BANK.filter(q => missed.has(q.id)).map(q => ({ ...q, answers: q.answers.map((text, original) => ({ text, original })) })); state.session = { mode:"practice", seed:"mistakes", questions, index:0, responses:[], selected:null, confidence:0, started:Date.now(), seconds:null }; showView("quiz"); renderQuestion(); }
+  function startMistakeReview() {
+    const previous = state.session;
+    const missed = new Set(previous.responses.filter(response => !response.correct).map(response => response.id));
+    const seed = `${previous.seed}:mistakes`;
+    const random = rng(hashSeed(seed));
+    const questions = BANK.filter(question => missed.has(question.id)).map(question => prepareAnswers(question, random));
+    state.session = { mode:"practice", seed, questions, index:0, responses:[], selected:null, confidence:0, started:Date.now(), seconds:null };
+    showView("quiz");
+    renderQuestion();
+  }
 
   function renderDashboard() {
     const entries = Object.entries(state.progress.questions), attempts = entries.reduce((n,[,p]) => n+p.attempts,0), correct = entries.reduce((n,[,p]) => n+p.correct,0), accuracy = attempts ? Math.round(correct/attempts*100) : 0;

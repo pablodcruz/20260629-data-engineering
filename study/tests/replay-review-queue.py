@@ -51,6 +51,40 @@ def verify(page, total, preview, review_total=None):
     expect(page.locator("#available-count")).to_have_text(f"{count} matching question" + ("" if count == 1 else "s"))
 
 
+def verify_results_retry(browser):
+    bank = [question(i) for i in range(1, 5)]
+    page = check(browser, bank)
+    page.locator("#seed").fill("results-retry")
+    page.locator("#question-count").select_option("all")
+    page.locator("#start-button").click()
+    missed = set()
+    for i in range(4):
+        if i < 3:
+            missed.add(page.locator("#question-text").inner_text())
+        choice = "Incorrect" if i < 3 else "Correct"
+        page.get_by_role("button", name=re.compile(r"^[A-Z] " + choice + r"$")).click()
+        page.locator('[data-confidence="3"]').click()
+        page.locator("#submit-button").click()
+        page.locator("#next-button").click()
+    page.locator("#review-mistakes-button").click()
+    correct_slots = []
+    for _ in range(3):
+        prompt = page.locator("#question-text").inner_text()
+        assert prompt in missed, f"unexpected retry question: {prompt}"
+        missed.remove(prompt)
+        correct = page.get_by_role("button", name=re.compile(r"^[A-Z] Correct$"))
+        correct_slots.append(correct.inner_text().strip()[0])
+        correct.click()
+        page.locator('[data-confidence="3"]').click()
+        page.locator("#submit-button").click()
+        page.locator("#next-button").click()
+    expect(page.locator("#result-score")).to_have_text("100%")
+    assert not missed
+    assert len(set(correct_slots)) > 1, f"predictable retry positions: {correct_slots}"
+    print(f"PASS: retry positions {correct_slots}, missed questions only, 100% with correct answers")
+    page.close()
+
+
 def main():
     with sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None)
@@ -75,6 +109,7 @@ def main():
         expect(page.locator("#available-count")).to_have_text("9 matching questions")
         verify(page, 10, 8, review_total=9)
         page.close()
+        verify_results_retry(browser)
         browser.close()
     print("PASS: Unsure, Confident, missed, preview limit, topic filter, removed questions")
 
