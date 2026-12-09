@@ -61,11 +61,14 @@
   }
 
   function chosen(selector) { return $$(selector).filter(i => i.checked).map(i => i.value); }
+  function needsReview(progress) {
+    return Boolean(progress && (progress.wrong > 0 || progress.confidenceTotal / Math.max(progress.attempts, 1) < 2.4));
+  }
   function eligibleQuestions(mode) {
     const topics = chosen("#topic-filters input");
     const levels = chosen("#difficulty-filters input");
     let questions = BANK.filter(q => topics.includes(q.topic) && levels.includes(q.difficulty));
-    if (mode === "review") questions = questions.filter(q => { const p = state.progress.questions[q.id]; return p && (p.wrong > 0 || p.confidenceTotal / Math.max(p.attempts, 1) < 2.4); });
+    if (mode === "review") questions = questions.filter(q => needsReview(state.progress.questions[q.id]));
     return questions;
   }
   function updateAvailability() {
@@ -160,9 +163,10 @@
 
   function renderDashboard() {
     const entries = Object.entries(state.progress.questions), attempts = entries.reduce((n,[,p]) => n+p.attempts,0), correct = entries.reduce((n,[,p]) => n+p.correct,0), accuracy = attempts ? Math.round(correct/attempts*100) : 0;
-    $("#dashboard-stats").innerHTML = [{v:state.progress.sessions.length,l:"Sessions"},{v:attempts,l:"Answers"},{v:`${accuracy}%`,l:"Accuracy"},{v:entries.filter(([,p])=>p.wrong>0).length,l:"Review queue"}].map(x=>`<div class="stat-card"><strong>${x.v}</strong><span>${x.l}</span></div>`).join("");
+    const reviewIds = new Set(BANK.filter(q => needsReview(state.progress.questions[q.id])).map(q => q.id));
+    $("#dashboard-stats").innerHTML = [{v:state.progress.sessions.length,l:"Sessions"},{v:attempts,l:"Answers"},{v:`${accuracy}%`,l:"Accuracy"},{v:reviewIds.size,l:"Review queue"}].map(x=>`<div class="stat-card"><strong>${x.v}</strong><span>${x.l}</span></div>`).join("");
     $("#mastery-list").innerHTML = Object.entries(topicLabels).map(([key,label]) => { const ids = new Set(BANK.filter(q=>q.topic===key).map(q=>q.id)); const ps=entries.filter(([id])=>ids.has(id)).map(([,p])=>p); const a=ps.reduce((n,p)=>n+p.attempts,0), c=ps.reduce((n,p)=>n+p.correct,0), pct=a?Math.round(c/a*100):0; return `<div class="mastery-row"><strong>${label}</strong><div class="mastery-bar"><span style="width:${pct}%"></span></div><span>${pct}%</span></div>`; }).join("");
-    const queue = entries.filter(([,p])=>p.wrong>0 || p.confidenceTotal/Math.max(p.attempts,1)<2.4).sort((a,b)=>b[1].wrong-a[1].wrong).slice(0,8);
+    const queue = entries.filter(([id]) => reviewIds.has(id)).sort((a,b)=>b[1].wrong-a[1].wrong).slice(0,8);
     $("#study-queue").innerHTML = queue.length ? queue.map(([id,p])=>{const q=BANK.find(x=>x.id===id);return `<div class="result-item"><span class="result-icon wrong">↻</span><div><strong>${escapeHtml(q.question)}</strong><p>${p.wrong} missed · ${p.attempts} attempt${p.attempts===1?"":"s"}</p></div></div>`;}).join("") : `<p class="queue-empty">Complete a session and difficult questions will appear here.</p>`;
   }
 
