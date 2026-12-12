@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <!-- Event stream, parallel partitions, then a single materialized table. -->
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M20 0H0V20" stroke="#375783" opacity=".55"/>
+    </pattern>
+    <g id="tile" stroke="#97c5ff" stroke-width="1.5">
+      <path fill="#163883" d="M0 0 30 16 60 0V7L30 23 0 7Z"/>
+      <path fill="#355cc5" d="M0 0 30-16 60 0 30 16Z"/>
+      <path d="M30 16V23"/>
+    </g>
+    <g id="event" stroke="#fff0c1" stroke-width="1.2">
+      <path fill="#fc7e35" d="m0 0 9 5 9-5v10l-9 5-9-5Z"/>
+      <path fill="#ffb45e" d="m0 0 9-5 9 5-9 5Z"/>
+      <path d="M9 5v10"/>
+    </g>
+  </defs>
+  <path fill="url(#grid)" d="M0 0h400v200H0z"/>
+  <g stroke="#93c1ff" stroke-width="1.6">
+    <path d="M0 100h46l90-48h42m-132 48h132M46 100l90 48h42M202 52h40l89 48h69m-198 0h129l-89 48h-40"/>
+    <path stroke-dasharray="3 5" d="M60 41h48m-48 118h48M275 34h66m-66 132h66"/>
+  </g>
+  <g fill="#fff2bd">
+    <circle cx="46" cy="100" r="4"/><circle cx="110" cy="100" r="3"/>
+    <circle cx="136" cy="52" r="3"/><circle cx="136" cy="148" r="3"/>
+    <circle cx="242" cy="52" r="3"/><circle cx="242" cy="148" r="3"/>
+  </g>
+  <use href="#event" x="21" y="91"/><use href="#event" x="73" y="72"/><use href="#event" x="88" y="121"/>
+  <use href="#tile" x="155" y="47"/><use href="#tile" x="155" y="95"/><use href="#tile" x="155" y="143"/>
+  <use href="#event" x="176" y="33"/><use href="#event" x="176" y="81"/><use href="#event" x="176" y="129"/>
+  <use href="#tile" x="300" y="104"/><use href="#tile" x="300" y="91"/><use href="#tile" x="300" y="78"/>
+  <path stroke="#deeeff" stroke-width="1.5" d="m310 73 30 16m-20-21 30 16m-40 0 30-16m-20 21 30-16"/>
+</svg>
